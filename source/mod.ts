@@ -22,6 +22,8 @@ import { buildString } from "./helpers.ts";
 export * from "./types.ts";
 
 let counter = 0;
+// A settled promise carries no row data. Each await still schedules its own job.
+const tick = Promise.resolve();
 
 // Cache only immutable data slots. Both the array and the descriptors are
 // stable, but the inherited reduction method and the arguments can change.
@@ -109,26 +111,29 @@ export const render = async (
     );
     return { html, css, js, meta };
   }
-  const tick = Promise.resolve();
+
   let html = "";
   const count = parts.length;
   let i = 0;
   try {
     for (; i < count; i++) {
       await tick;
-      html += parts[i];
+      const part = parts[i];
       const value = template.args[i];
       if (value == null || value === false) {
+        html += part;
         await tick;
         continue;
       }
       if (typeof value === "string" || typeof value === "number") {
         await tick;
-        html += value;
+        // Join only primitives. Objects can observe the coercion order.
+        html += part + value;
         continue;
       }
       // Snapshot leaf fields before yielding. Accessors can throw or change
       // between ticks, so keep the old rejection and observation boundaries.
+      html += part;
       let kind, name, data;
       try {
         kind = leafKind(value);
