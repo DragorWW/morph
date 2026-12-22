@@ -79,8 +79,15 @@ export const render = async (
   let html = await template.str.reduce(
     async (accPromise: any, part: any, i: any) => {
       const acc = await accPromise;
+      const arg = template.args[i];
+      // Even scalar arguments yield before the next interpolation.
+      const empty = arg === undefined || arg === null || arg === false;
+      if (empty || typeof arg === "string" || typeof arg === "number") {
+        const value = await (empty ? "" : arg);
+        return acc + part + value;
+      }
       const { html: renderedArg, css: argCss, js: argJs, meta: argMeta } =
-        await renderArgument(template.args[i], pageProps);
+        await renderArgument(arg, pageProps);
       Object.assign(meta, argMeta);
       css += argCss;
       js += argJs;

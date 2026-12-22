@@ -1,6 +1,5 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { html, js, meta, styled } from "@vseplet/morph";
-
 import { renderWithEmptyRequest } from "$/tests/helpers";
 
 Deno.test("render merges siblings in source order even when the first finishes last", async () => {
@@ -17,4 +16,30 @@ Deno.test("render merges siblings in source order even when the first finishes l
     assertEquals(result.js, js`a();`.str + js`b();`.str);
     assertEquals(result.meta.title, "last");
   }
+});
+
+Deno.test("render keeps scalar interpolation semantics and late argument reads", async () => {
+  const template = html`${0}|${false}|${null}|${undefined}|${true}|${"old"}`;
+  const result = renderWithEmptyRequest(() => template);
+  queueMicrotask(() => template.args[5] = "new");
+  assertEquals((await result).html, "0||||true|new");
+});
+
+Deno.test("render stops reading interpolations after a rejection", async () => {
+  let ran = false;
+  const template = html`${1}${() => Promise.reject(new Error("stop"))}${() =>
+    ran = true}`;
+  await assertRejects(
+    () => renderWithEmptyRequest(() => template),
+    Error,
+    "stop",
+  );
+  assertEquals(ran, false);
+});
+
+Deno.test("scalar rendering yields before reading the next argument", async () => {
+  const template = html`${1}${"old"}`;
+  const result = renderWithEmptyRequest(() => template);
+  queueMicrotask(() => queueMicrotask(() => template.args[1] = "new"));
+  assertEquals((await result).html, "1new");
 });
