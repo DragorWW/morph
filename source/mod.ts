@@ -56,12 +56,7 @@ export const render = async (
     const results = await Promise.all(
       template.map((item) => render(item, pageProps)),
     );
-    return {
-      html: results.map((r) => r.html).join(""),
-      css: results.map((r) => r.css).join(""),
-      js: results.map((r) => r.js).join(""),
-      meta: Object.assign({}, ...results.map((r) => r.meta)),
-    };
+    return mergeResults(results);
   }
 
   if (template?.isAsyncTemplateGenerator || template?.isTemplateGenerator) {
@@ -96,6 +91,20 @@ export const render = async (
 
   return { html, css, js, meta };
 };
+
+function mergeResults(results: Awaited<ReturnType<typeof render>>[]) {
+  let html = "";
+  let css = "";
+  let js = "";
+  const meta: MetaOptions = {};
+  for (const result of results) {
+    html += result.html;
+    css += result.css;
+    js += result.js;
+    Object.assign(meta, result.meta);
+  }
+  return { html, css, js, meta };
+}
 
 const renderArgument = async (
   arg: MorphTemplate | MorphMeta | MorphCSS | MorphJS | any,
@@ -134,12 +143,7 @@ const renderArgument = async (
     const results = await Promise.all(
       arg.map((item) => render(item, pageProps)),
     );
-    return {
-      html: results.map((r) => r.html).join(""),
-      css: results.map((r) => r.css).join(""),
-      js: results.map((r) => r.js).join(""),
-      meta: Object.assign({}, ...results.map((r) => r.meta)),
-    };
+    return mergeResults(results);
   }
 
   return { html: String(arg), css, js, meta };
