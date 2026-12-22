@@ -76,8 +76,28 @@ export const render = async (
 
   // The old async reducer yielded before reading each argument and again
   // when rendering it. Sibling callbacks can observe these boundaries.
-  const tick = Promise.resolve();
   const parts = template.str;
+  // Tagged literals have frozen, dense strings. Hand-built templates can
+  // have holes or change between ticks. Their reducer captures each present
+  // part synchronously, while argument reads still happen after the await.
+  if (
+    !Array.isArray(parts) || !Object.isFrozen(parts) ||
+    !Object.hasOwn(parts, "raw") || parts.reduce !== Array.prototype.reduce
+  ) {
+    const html = await parts.reduce(
+      async (previous: Promise<string>, part: string, index: number) => {
+        const prefix = await previous;
+        const result = await renderArgument(template.args[index], pageProps);
+        Object.assign(meta, result.meta);
+        css += result.css;
+        js += result.js;
+        return prefix + part + result.html;
+      },
+      Promise.resolve(""),
+    );
+    return { html, css, js, meta };
+  }
+  const tick = Promise.resolve();
   let html = "";
   const count = parts.length;
   let i = 0;

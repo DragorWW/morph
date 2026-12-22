@@ -117,3 +117,18 @@ Deno.test("rejection crosses pending template parts before reaching the caller",
   await Promise.all([failed, marker.then(() => events.push("marker"))]);
   assertEquals(events, ["marker", "reject"]);
 });
+
+Deno.test("render captures mutable parts synchronously but reads arguments later", async () => {
+  const parts = ["<", ">"];
+  const template = { str: parts, args: ["old"] };
+  const pending = render(template, props);
+  parts[1] = "!";
+  template.args[0] = "new";
+  assertEquals((await pending).html, "<new>");
+});
+
+Deno.test("render skips absent parts in hand-built templates", async () => {
+  const parts = ["<", , ">"];
+  const result = await render({ str: parts, args: ["x", "ignored"] }, props);
+  assertEquals(result.html, "<x>");
+});
