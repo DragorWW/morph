@@ -48,3 +48,55 @@ Deno.test("child arrays merge in source order even when the last child finishes 
     assertEquals(result.meta.title, "last");
   }
 });
+
+Deno.test("read leaf fields once before yielding, including callback results", async () => {
+  let style = "before";
+  const reads: string[] = [];
+  const cell = {
+    get isMeta() {
+      reads.push("meta");
+      return false;
+    },
+    get isCSS() {
+      reads.push("css");
+      return true;
+    },
+    get name() {
+      reads.push("name");
+      return "cell";
+    },
+    get str() {
+      reads.push("str");
+      queueMicrotask(() => style = "after");
+      return style;
+    },
+  };
+  const out = await render(html`${cell}${() => cell}`, props);
+  assertEquals(out.html, "cellcell");
+  assertEquals(out.css, "beforeafter");
+  assertEquals(reads, [
+    "meta",
+    "css",
+    "name",
+    "str",
+    "meta",
+    "css",
+    "name",
+    "str",
+  ]);
+});
+
+Deno.test("throwing leaf accessor rejects before the next interpolation", async () => {
+  let ran = false;
+  const bad = {
+    get isCSS() {
+      throw new Error("css read");
+    },
+  };
+  await assertRejects(
+    () => render(html`${bad}${() => ran = true}`, props),
+    Error,
+    "css read",
+  );
+  assertEquals(ran, false);
+});
