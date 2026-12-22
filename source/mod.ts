@@ -19,6 +19,8 @@ import type {
 } from "./types.ts";
 import { buildString } from "./helpers.ts";
 
+import { rowSnapshot } from "./rows.ts";
+export { compileRows } from "./rows.ts";
 export * from "./types.ts";
 
 let counter = 0;
@@ -50,6 +52,13 @@ export const render = async (
 ): Promise<{ html: string; css: string; js: string; meta: MetaOptions }> => {
   let css = "";
   let js = "";
+
+  const rows = rowSnapshot(template);
+  if (rows) {
+    const tick = Promise.resolve();
+    for (let i = 0; i < rows.turns; i++) await tick;
+    return { html: rows.html, css: rows.css, js: "", meta: {} };
+  }
 
   if (Array.isArray(template)) {
     return mergeResults(await Promise.all(
@@ -159,6 +168,13 @@ const renderArgument = async (
   pageProps: MorphPageProps,
   kind = arg === false ? null : leafKind(arg),
 ): Promise<{ html: string; css: string; js: string; meta: MetaOptions }> => {
+  const rows = rowSnapshot(arg);
+  if (rows) {
+    const tick = Promise.resolve();
+    for (let i = 0; i < rows.turns; i++) await tick;
+    return { html: rows.html, css: rows.css, js: "", meta: {} };
+  }
+
   // A callback may itself return a leaf.
   if (arg === undefined || arg === null || arg === false) {
     return { html: "", css: "", js: "", meta: {} };
