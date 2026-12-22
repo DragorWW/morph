@@ -1,12 +1,28 @@
 // deno run --allow-read benchmarks/equivalence.ts file:///path/to/baseline/source/mod.ts
 // Only compare trusted local revisions. No HTTP, real clock or random styles.
-import { html, render } from "@vseplet/morph";
+import * as current from "@vseplet/morph";
+const { html, render } = current;
 
 const previous = Deno.args[0];
 if (!previous?.startsWith("file:")) {
   throw Error("Pass the baseline module as a file: URL");
 }
-const baseline: typeof render = (await import(previous)).render;
+const original = await import(previous);
+function surface(module: Record<string, unknown>) {
+  return Object.keys(module).sort().map((key) => {
+    const value = module[key];
+    return [
+      key,
+      typeof value,
+      typeof value === "function" ? value.length : null,
+    ];
+  });
+}
+if (JSON.stringify(surface(current)) !== JSON.stringify(surface(original))) {
+  throw Error("Runtime export surface differs from the original module");
+}
+console.log("Matching runtime exports:", surface(current).length);
+const baseline: typeof render = original.render;
 const variants = [
   "css",
   "js",

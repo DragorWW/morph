@@ -19,20 +19,9 @@ processes. Every revision must use the same 30- and 300-row inputs.
   Morph revisions without this harness, stage their source and deno.json
   alongside the harness from commit 1098197 (ordinary html).
 - `deno run --allow-read benchmarks/equivalence.ts file:///path/to/old/source/mod.ts`
-  compares ordinary rendering with a trusted reference. Compiled lists have
-  separate differential tests in tests/components/rows.test.ts.
+  compares ordinary rendering with a trusted reference. The same probe checks runtime export names, kinds and arities.
 
 The HTTP report samples RSS and heap before and after each window. These
 are not peaks. V8 trace pauses are approximate, since log delivery can lag
 the window and tracing itself has overhead. Measurements include local
 networking but exclude external services, TLS and browser rendering.
-
-## When to specialize
-
-Use `compileRows<T>` for homogeneous dense lists with fixed CSS and pure,
-synchronous scalar selectors. The tag snapshots CSS at plan creation. The
-returned function reads the items immediately and creates a single renderable
-value. Insert it into html just like an array of rows. Data and CSS are raw,
-with the same escaping responsibilities as html. Selectors that throw do
-so at list construction. Keep ordinary html for dynamic styles, asynchronous
-work, observable getters, or code that needs the individual templates.
