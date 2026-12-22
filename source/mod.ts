@@ -79,45 +79,54 @@ export const render = async (
   const tick = Promise.resolve();
   const parts = template.str;
   let html = "";
-  for (let i = 0; i < parts.length; i++) {
-    await tick;
-    html += parts[i];
-    const value = template.args[i];
-    if (value == null || value === false) {
+  const count = parts.length;
+  let i = 0;
+  try {
+    for (; i < count; i++) {
       await tick;
-      continue;
+      html += parts[i];
+      const value = template.args[i];
+      if (value == null || value === false) {
+        await tick;
+        continue;
+      }
+      if (typeof value === "string" || typeof value === "number") {
+        await tick;
+        html += value;
+        continue;
+      }
+      // Snapshot leaf fields before yielding. Accessors can throw or change
+      // between ticks, so keep the old rejection and observation boundaries.
+      let kind, name, data;
+      try {
+        kind = leafKind(value);
+        if (kind === "css") name = value.name;
+        if (kind === "meta") data = value.meta;
+        else if (kind) data = value.str;
+      } catch (error) {
+        await tick;
+        throw error;
+      }
+      if (kind) {
+        await tick;
+        if (kind === "meta") Object.assign(meta, data);
+        else if (kind === "css") {
+          html += name;
+          css += data;
+        } else js += data;
+        continue;
+      }
+      const result = await renderArgument(value, pageProps, kind);
+      html += result.html;
+      css += result.css;
+      js += result.js;
+      Object.assign(meta, result.meta);
     }
-    if (typeof value === "string" || typeof value === "number") {
-      await tick;
-      html += value;
-      continue;
-    }
-    // Snapshot leaf fields before yielding. Accessors can throw or change
-    // between ticks, so keep the old rejection and observation boundaries.
-    let kind, name, data;
-    try {
-      kind = leafKind(value);
-      if (kind === "css") name = value.name;
-      if (kind === "meta") data = value.meta;
-      else if (kind) data = value.str;
-    } catch (error) {
-      await tick;
-      throw error;
-    }
-    if (kind) {
-      await tick;
-      if (kind === "meta") Object.assign(meta, data);
-      else if (kind === "css") {
-        html += name;
-        css += data;
-      } else js += data;
-      continue;
-    }
-    const result = await renderArgument(value, pageProps, kind);
-    html += result.html;
-    css += result.css;
-    js += result.js;
-    Object.assign(meta, result.meta);
+  } catch (error) {
+    // Each pending reducer and the final await used to forward the rejection
+    // once. Preserve that order without reading any later interpolation.
+    for (; i < count; i++) await tick;
+    throw error;
   }
 
   await tick;

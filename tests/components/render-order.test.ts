@@ -100,3 +100,20 @@ Deno.test("throwing leaf accessor rejects before the next interpolation", async 
   );
   assertEquals(ran, false);
 });
+
+Deno.test("rejection crosses pending template parts before reaching the caller", async () => {
+  const events: string[] = [];
+  const bad = {
+    get isCSS() {
+      throw new Error("read");
+    },
+  };
+  const failed = render(html`${styled`a`}${bad}`, props).catch(() =>
+    events.push("reject")
+  );
+  // The original reducer forwards errors through the unused trailing part.
+  let marker = Promise.resolve();
+  for (let i = 0; i < 5; i++) marker = marker.then(() => {});
+  await Promise.all([failed, marker.then(() => events.push("marker"))]);
+  assertEquals(events, ["marker", "reject"]);
+});
