@@ -18,6 +18,8 @@ const records = Array.from(
     command: "deno run main.ts",
   }),
 );
+// Keep the example’s async component dispatch without timing an OS command.
+// deno-lint-ignore require-await
 const table = component(async ({ query, hx }) => {
   const rows = records.slice(0, Number(query.n));
   return html`<div ${hx()} hx-trigger="every 2s"><table>${
