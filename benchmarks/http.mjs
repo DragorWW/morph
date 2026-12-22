@@ -13,12 +13,14 @@ const seconds = Number(process.argv[2] ?? 3),
 if (!(seconds > 0 && Number.isInteger(concurrency) && concurrency > 0)) {
   throw Error("Invalid load");
 }
+const transportOnly = process.argv[4] === "--transport-only";
 const child = spawn("deno", [
   "run",
   "--cached-only",
   "--allow-net=127.0.0.1",
   "--v8-flags=--trace-gc-nvp",
   fileURLToPath(new URL("./server.ts", import.meta.url)),
+  ...(transportOnly ? ["--transport-only"] : []),
 ], { stdio: ["ignore", "pipe", "pipe"] });
 const agent = new Agent({ keepAlive: true, maxSockets: concurrency });
 let gc = 0, pause = 0;
@@ -87,6 +89,7 @@ try {
       JSON.stringify({
         path,
         concurrency,
+        transportOnly,
         sha256,
         bytes: body.length,
         count: l.length,

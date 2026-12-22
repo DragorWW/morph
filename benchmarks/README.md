@@ -25,3 +25,9 @@ The HTTP report samples RSS and heap before and after each window. These
 are not peaks. V8 trace pauses are approximate, since log delivery can lag
 the window and tracing itself has overhead. Measurements include local
 networking but exclude external services, TLS and browser rendering.
+
+Use `node benchmarks/http.mjs 2 8 --transport-only` as a diagnostic control.
+It serves precomputed response bytes from the benchmark process only.
+Check each body hash against ordinary rendering. Never rank replay against
+renderers or report it as Morph performance. The control still includes
+response construction, HTTP, client-side buffering and validation.
