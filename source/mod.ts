@@ -23,6 +23,21 @@ export * from "./types.ts";
 
 let counter = 0;
 
+// Cache only immutable data slots. Both the array and the descriptors are
+// stable, but the inherited reduction method and the arguments can change.
+const literalParts = new WeakSet<TemplateStringsArray>();
+function stableParts(parts: TemplateStringsArray) {
+  if (!Array.isArray(parts) || parts.reduce !== Array.prototype.reduce) return false;
+  if (literalParts.has(parts)) return true;
+  if (!Object.isFrozen(parts) || !Object.hasOwn(parts, "raw")) return false;
+  for (let i = 0; i < parts.length; i++) {
+    const slot = Object.getOwnPropertyDescriptor(parts, i);
+    if (!slot || typeof slot.value !== "string") return false;
+  }
+  literalParts.add(parts);
+  return true;
+}
+
 /**
  * Renders a Morph template to HTML string with collected CSS and JS.
  * Handles nested templates, arrays, async generators, and component composition.
@@ -80,10 +95,7 @@ export const render = async (
   // Tagged literals have frozen, dense strings. Hand-built templates can
   // have holes or change between ticks. Their reducer captures each present
   // part synchronously, while argument reads still happen after the await.
-  if (
-    !Array.isArray(parts) || !Object.isFrozen(parts) ||
-    !Object.hasOwn(parts, "raw") || parts.reduce !== Array.prototype.reduce
-  ) {
+  if (!stableParts(parts)) {
     const html = await parts.reduce(
       async (previous: Promise<string>, part: string, index: number) => {
         const prefix = await previous;

@@ -132,3 +132,29 @@ Deno.test("render skips absent parts in hand-built templates", async () => {
   const result = await render({ str: parts, args: ["x", "ignored"] }, props);
   assertEquals(result.html, "<x>");
 });
+
+Deno.test("sibling getters may schedule a change between consecutive row reads", async () => {
+  const first = html`${1}${"before"}`;
+  const style = {
+    get isCSS() {
+      queueMicrotask(() => queueMicrotask(() => {
+        second.args[1] = "after";
+      }));
+      return true;
+    },
+    name: "",
+    str: "",
+  };
+  const second = html`${style}${"before"}`;
+  const result = await render(html`${[first, second]}`, props);
+  assertEquals(result.html, "1beforeafter");
+});
+
+Deno.test("frozen hand-built parts with raw can still have holes or accessors", async () => {
+  let suffix = ">";
+  const parts = Object.assign(["<", , ">"], { raw: [] });
+  Object.defineProperty(parts, 2, { get: () => suffix });
+  const result = render({ str: Object.freeze(parts), args: ["x", "ignored"] }, props);
+  suffix = "!";
+  assertEquals((await result).html, "<x>");
+});

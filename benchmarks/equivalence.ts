@@ -42,7 +42,7 @@ async function probe(
   run: typeof render,
   left: Variant,
   right: Variant,
-  parallel: boolean,
+  mode: "single" | "siblings" | "children",
 ) {
   const events: string[] = [];
   let tick = 0;
@@ -106,7 +106,9 @@ async function probe(
     }
   }
   const a = input(left, "A"), b = input(right, "B");
-  const template = parallel ? [html`${a}`, html`${b}`] : html`${a}|${b}`;
+  const rows = [html`${a}`, html`${b}`];
+  const template = mode === "single" ? html`${a}|${b}`
+    : mode === "siblings" ? rows : html`${rows}`;
   let result;
   try {
     result = await run(template, {
@@ -128,11 +130,11 @@ async function probe(
 let checked = 0;
 for (const a of variants) {
   for (const b of variants) {
-    for (const parallel of [false, true]) {
-      const expected = await probe(baseline, a, b, parallel);
-      const actual = await probe(render, a, b, parallel);
+    for (const mode of ["single", "siblings", "children"] as const) {
+      const expected = await probe(baseline, a, b, mode);
+      const actual = await probe(render, a, b, mode);
       if (actual !== expected) {
-        throw Error(JSON.stringify({ a, b, parallel, expected, actual }));
+        throw Error(JSON.stringify({ a, b, mode, expected, actual }));
       }
       checked++;
     }
