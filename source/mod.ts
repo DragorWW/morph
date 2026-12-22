@@ -53,7 +53,9 @@ export const render = async (
   let js = "";
 
   if (Array.isArray(template)) {
-    return renderList(template, pageProps);
+    return mergeResults(await Promise.all(
+      template.map((item) => render(item, pageProps)),
+    ));
   }
 
   if (template?.isAsyncTemplateGenerator || template?.isTemplateGenerator) {
@@ -73,24 +75,36 @@ export const render = async (
 
   meta = { ...template.meta };
 
-  let html = await template.str.reduce(
-    async (accPromise: any, part: any, i: any) => {
-      const acc = await accPromise;
-      const { html: renderedArg, css: argCss, js: argJs, meta: argMeta } =
-        await renderArgument(template.args[i], pageProps);
-      Object.assign(meta, argMeta);
-      css += argCss;
-      js += argJs;
-      return acc + part + renderedArg;
-    },
-    Promise.resolve(""),
-  );
+  // The old async reducer yielded before reading each argument and again
+  // when rendering it. Sibling callbacks can observe these boundaries.
+  const tick = Promise.resolve();
+  const parts = template.str;
+  let html = "";
+  for (let i = 0; i < parts.length; i++) {
+    await tick;
+    html += parts[i];
+    const value = template.args[i];
+    if (value == null || value === false) {
+      await tick;
+      continue;
+    }
+    if (typeof value === "string" || typeof value === "number") {
+      await tick;
+      html += value;
+      continue;
+    }
+    const result = await renderArgument(value, pageProps);
+    html += result.html;
+    css += result.css;
+    js += result.js;
+    Object.assign(meta, result.meta);
+  }
 
+  await tick;
   return { html, css, js, meta };
 };
 
-async function renderList(items: unknown[], pageProps: MorphPageProps) {
-  const results = await Promise.all(items.map((item) => render(item, pageProps)));
+function mergeResults(results: Awaited<ReturnType<typeof render>>[]) {
   let html = "";
   let css = "";
   let js = "";
@@ -138,7 +152,9 @@ const renderArgument = async (
   }
 
   if (Array.isArray(arg)) {
-    return renderList(arg, pageProps);
+    return mergeResults(await Promise.all(
+      arg.map((item) => render(item, pageProps)),
+    ));
   }
 
   return { html: String(arg), css, js, meta };
