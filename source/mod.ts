@@ -48,7 +48,6 @@ export const render = async (
     | any,
   pageProps: MorphPageProps,
 ): Promise<{ html: string; css: string; js: string; meta: MetaOptions }> => {
-  let meta: MetaOptions = {};
   let css = "";
   let js = "";
 
@@ -70,10 +69,10 @@ export const render = async (
   }
 
   if (!template?.str || !Array.isArray(template.args)) {
-    return { html: String(template ?? ""), css: "", js: "", meta };
+    return { html: String(template ?? ""), css: "", js: "", meta: {} };
   }
 
-  meta = { ...template.meta };
+  const meta = { ...template.meta };
 
   // The old async reducer yielded before reading each argument and again
   // when rendering it. Sibling callbacks can observe these boundaries.
@@ -93,7 +92,28 @@ export const render = async (
       html += value;
       continue;
     }
-    const result = await renderArgument(value, pageProps);
+    // Snapshot leaf fields before yielding. Accessors can throw or change
+    // between ticks, so keep the old rejection and observation boundaries.
+    let kind, name, data;
+    try {
+      kind = leafKind(value);
+      if (kind === "css") name = value.name;
+      if (kind === "meta") data = value.meta;
+      else if (kind) data = value.str;
+    } catch (error) {
+      await tick;
+      throw error;
+    }
+    if (kind) {
+      await tick;
+      if (kind === "meta") Object.assign(meta, data);
+      else if (kind === "css") {
+        html += name;
+        css += data;
+      } else js += data;
+      continue;
+    }
+    const result = await renderArgument(value, pageProps, kind);
     html += result.html;
     css += result.css;
     js += result.js;
@@ -118,20 +138,25 @@ function mergeResults(results: Awaited<ReturnType<typeof render>>[]) {
   return { html, css, js, meta };
 }
 
+function leafKind(value: any) {
+  if (value?.isMeta) return "meta";
+  if (value?.isCSS) return "css";
+  if (value?.isJS) return "js";
+  return null;
+}
+
 const renderArgument = async (
   arg: MorphTemplate | MorphMeta | MorphCSS | MorphJS | any,
   pageProps: MorphPageProps,
+  kind = arg === false ? null : leafKind(arg),
 ): Promise<{ html: string; css: string; js: string; meta: MetaOptions }> => {
-  const meta: MetaOptions = {};
-  const css = "";
-  const js = "";
-
-  if (arg === undefined || arg === null) return { html: "", css, js, meta };
-  if (arg === false) return { html: "", css, js, meta };
-
-  if (arg.isMeta) return { html: "", css, js, meta: arg.meta };
-  if (arg.isCSS) return { html: arg.name, css: arg.str, js, meta };
-  if (arg.isJS) return { html: "", css, js: arg.str, meta };
+  // A callback may itself return a leaf.
+  if (arg === undefined || arg === null || arg === false) {
+    return { html: "", css: "", js: "", meta: {} };
+  }
+  if (kind === "meta") return { html: "", css: "", js: "", meta: arg.meta };
+  if (kind === "css") return { html: arg.name, css: arg.str, js: "", meta: {} };
+  if (kind === "js") return { html: "", css: "", js: arg.str, meta: {} };
 
   if (arg.isTemplate) {
     return render(arg, pageProps);
@@ -157,7 +182,7 @@ const renderArgument = async (
     ));
   }
 
-  return { html: String(arg), css, js, meta };
+  return { html: String(arg), css: "", js: "", meta: {} };
 };
 
 /**
