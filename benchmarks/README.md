@@ -31,3 +31,21 @@ It serves precomputed response bytes from the benchmark process only.
 Check each body hash against ordinary rendering. Never rank replay against
 renderers or report it as Morph performance. The control still includes
 response construction, HTTP, client-side buffering and validation.
+
+### V8 and scheduling probes
+
+Use the same profile.mjs harness in the original and candidate source
+snapshots. From the original Morph tree run
+`deno run --cached-only --allow-sys=inspector benchmarks/profile.mjs > render.cpuprofile`.
+It samples 4,000 warmed app.fetch responses with 300 rows. Keep this
+separate from HTTP timing. Pass the profile and both source paths to
+Relay's experiments/contracts-temporal.mjs as described in its analysis
+README. Then run the generated probe from the candidate Morph tree.
+
+```sh
+deno run --cached-only --allow-read="$REPORT" benchmarks/replay.mjs "$REPORT"
+```
+
+REPORT is the absolute path to the scheduling JSON. Replay checks a
+nonthrowing getter that schedules a delayed write. It supplements the
+broader equivalence.ts traces. Neither tool is required to use Morph.
