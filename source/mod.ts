@@ -53,15 +53,7 @@ export const render = async (
   let js = "";
 
   if (Array.isArray(template)) {
-    const results = await Promise.all(
-      template.map((item) => render(item, pageProps)),
-    );
-    return {
-      html: results.map((r) => r.html).join(""),
-      css: results.map((r) => r.css).join(""),
-      js: results.map((r) => r.js).join(""),
-      meta: Object.assign({}, ...results.map((r) => r.meta)),
-    };
+    return renderList(template, pageProps);
   }
 
   if (template?.isAsyncTemplateGenerator || template?.isTemplateGenerator) {
@@ -97,6 +89,21 @@ export const render = async (
   return { html, css, js, meta };
 };
 
+async function renderList(items: unknown[], pageProps: MorphPageProps) {
+  const results = await Promise.all(items.map((item) => render(item, pageProps)));
+  let html = "";
+  let css = "";
+  let js = "";
+  const meta: MetaOptions = {};
+  for (const result of results) {
+    html += result.html;
+    css += result.css;
+    js += result.js;
+    Object.assign(meta, result.meta);
+  }
+  return { html, css, js, meta };
+}
+
 const renderArgument = async (
   arg: MorphTemplate | MorphMeta | MorphCSS | MorphJS | any,
   pageProps: MorphPageProps,
@@ -131,15 +138,7 @@ const renderArgument = async (
   }
 
   if (Array.isArray(arg)) {
-    const results = await Promise.all(
-      arg.map((item) => render(item, pageProps)),
-    );
-    return {
-      html: results.map((r) => r.html).join(""),
-      css: results.map((r) => r.css).join(""),
-      js: results.map((r) => r.js).join(""),
-      meta: Object.assign({}, ...results.map((r) => r.meta)),
-    };
+    return renderList(arg, pageProps);
   }
 
   return { html: String(arg), css, js, meta };
