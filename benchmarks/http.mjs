@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import process from "node:process";
 // node benchmarks/http.mjs [seconds per case] [concurrency]
 // Deno owns the server, Node drives independent keep-alive connections.
 import { spawn } from "node:child_process";
@@ -38,7 +40,7 @@ try {
       else if (!trace(line)) console.error(line);
     });
   });
-  function read(path) {
+  const read = (path) => {
     return new Promise((resolve, reject) => {
       const req = get({ hostname: "127.0.0.1", port, path, agent }, (res) => {
         const parts = [];
@@ -57,11 +59,11 @@ try {
         () => req.destroy(Error("Timeout")),
       );
     });
-  }
+  };
   for (const path of ["/?n=30", "/draw/cmp-0?n=30", "/?n=300"]) {
     const body = await read(path);
     const sha256 = createHash("sha256").update(body).digest("hex");
-    async function run(ms) {
+    const run = async (ms) => {
       const latencies = [];
       const start = performance.now();
       await Promise.all(Array.from({ length: concurrency }, async () => {
@@ -73,7 +75,7 @@ try {
         }
       }));
       return { elapsed: performance.now() - start, latencies };
-    }
+    };
     await run(500);
     const before = JSON.parse(await read("/_memory"));
     gc = pause = 0;
