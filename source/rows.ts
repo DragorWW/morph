@@ -3,12 +3,19 @@ import type { MorphCSS } from "./types.ts";
 type Scalar = string | number | boolean | null | undefined;
 type Field<T> = (item: T) => Scalar;
 type PlanResult = { html: string; css: string; turns: number };
-const snapshots = new WeakMap<object, PlanResult>();
-export function rowSnapshot(value: unknown) {
-  return typeof value === "object" && value !== null
-    ? snapshots.get(value)
-    : undefined;
+class RenderedRows {
+  #result: PlanResult;
+  constructor(result: PlanResult) {
+    this.#result = result;
+  }
+  static read(value: unknown) {
+    return typeof value === "object" && value !== null && #result in value
+      ? value.#result
+      : undefined;
+  }
 }
+
+export const rowSnapshot = RenderedRows.read;
 
 /**
  * Compile a homogeneous list. Capture fixed CSS now and evaluate all field
@@ -56,14 +63,12 @@ export function compileRows<T>(
         html += text[j + 1];
       }
     }
-    const token = Object.freeze({});
     // Parallel rows share one completion boundary. Two turns per part,
     // the final template await, Promise.all reaction, then its consumer.
-    snapshots.set(token, {
+    return new RenderedRows({
       html,
       css: style.repeat(count),
       turns: count ? 2 * parts.length + 3 : 1,
     });
-    return token;
   };
 }
